@@ -7,7 +7,9 @@ import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.block.Action
+import org.bukkit.event.inventory.ClickType
 import org.bukkit.event.inventory.InventoryClickEvent
+import org.bukkit.event.inventory.InventoryDragEvent
 import org.bukkit.event.inventory.InventoryType
 import org.bukkit.event.player.PlayerDropItemEvent
 import org.bukkit.event.player.PlayerInteractEvent
@@ -39,7 +41,6 @@ class CantUseItemListener : Listener {
             // 右クリックアクション（ブロック右クリック / 空気右クリック）をキャンセル
             if (event.action == Action.RIGHT_CLICK_AIR || event.action == Action.RIGHT_CLICK_BLOCK) {
                 event.isCancelled = true
-                event.player.sendActionBar(Component.text("このアイテムは使用できません。", NamedTextColor.RED))
             }
         }
     }
@@ -49,36 +50,81 @@ class CantUseItemListener : Listener {
      */
     @EventHandler
     fun onInventoryClick(event: InventoryClickEvent) {
-        val player = event.whoClicked as? Player ?: return
-        val clickedInventory = event.clickedInventory ?: return
+        // 例外が発生してもサーバーが停止しないように全体をtry-catchで囲む
+        try {
+            val player = event.whoClicked as? Player ?: return
+            val clickedInventory = event.clickedInventory ?: return
 
-        // プレイヤー自身のインベントリ「以外」（チェスト、樽、ロバ、ホッパーなど）を開いているとき
-        if (event.view.topInventory.type != InventoryType.CRAFTING && event.view.topInventory.type != InventoryType.PLAYER) {
+            val topInv = event.view.topInventory
+            // プレイヤー自身のインベントリ「以外」を開いているとき
+            if (topInv.type != InventoryType.CRAFTING && topInv.type != InventoryType.PLAYER) {
 
-            // パターンA: チェスト側のスロットへ直接「置こう」とした、またはチェスト側スロットでクリックした
-            if (clickedInventory.type != InventoryType.PLAYER && isCantUseItem(event.cursor)) {
-                event.isCancelled = true
-                player.sendActionBar(Component.text("このアイテムはチェスト等に預けられません。", NamedTextColor.RED))
-                return
-            }
-
-            // パターンB: プレイヤーインベントリ側で「シフトクリック」してチェストに送ろうとした
-            if (event.isShiftClick && clickedInventory.type == InventoryType.PLAYER) {
-                val currentItem = event.currentItem
-                if (isCantUseItem(currentItem)) {
+                // パターンA: チェスト側のスロットへ直接「置こう」とした、またはチェスト側スロットでクリックした
+                if (clickedInventory.type != InventoryType.PLAYER && isCantUseItem(event.cursor)) {
                     event.isCancelled = true
                     player.sendActionBar(Component.text("このアイテムはチェスト等に預けられません。", NamedTextColor.RED))
                     return
                 }
-            }
 
-            // パターンC: ホットバーの数字キー（1~9）を押してチェストのスロットと入れ替えようとした場合
-            if (event.click.isKeyboardClick && clickedInventory.type != InventoryType.PLAYER) {
-                val hotbarItem = player.inventory.getItem(event.hotbarButton)
-                if (isCantUseItem(hotbarItem)) {
+                // パターンB: プレイヤーインベントリ側で「シフトクリック」してチェストに送ろうとした
+                if (event.isShiftClick && clickedInventory.type == InventoryType.PLAYER) {
+                    val currentItem = event.currentItem
+                    if (isCantUseItem(currentItem)) {
+                        event.isCancelled = true
+                        player.sendActionBar(Component.text("このアイテムはチェスト等に預けられません。", NamedTextColor.RED))
+                        return
+                    }
+                }
+
+                // パターンC: ホットバーの数字キー（1~9）を使ったスワップ対策
+                if (event.click.isKeyboardClick) {
+                    val hotbarButton = event.hotbarButton
+                    if (hotbarButton in 0..8) {
+                        val hotbarItem = player.inventory.getItem(hotbarButton)
+
+                        if (clickedInventory.type != InventoryType.PLAYER || event.isShiftClick) {
+                            if (isCantUseItem(hotbarItem)) {
+                                event.isCancelled = true
+                                player.sendActionBar(Component.text("このアイテムはチェスト等に預けられません。", NamedTextColor.RED))
+                                return
+                            }
+                        }
+                    }
+                }
+
+                // パターンD: Fキー（オフハンド入れ替え）でチェスト側スロットへ送ろうとした
+                if (event.click == ClickType.SWAP_OFFHAND && clickedInventory.type != InventoryType.PLAYER) {
+                    if (isCantUseItem(player.inventory.itemInOffHand)) {
+                        event.isCancelled = true
+                        player.sendActionBar(Component.text("このアイテムはチェスト等に預けられません。", NamedTextColor.RED))
+                        return
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            // エラーが発生してもコンソール等にログを出さず、完全に無視（メッセージを消す）する場合
+            // 空のままにしておきます
+        }
+    }
+
+    // （おまけ）ドラッグ＆ドロップでチェスト側に置かれるのを防ぐためのイベント
+    @EventHandler
+    fun onInventoryDrag(event: InventoryDragEvent) {
+        val player = event.whoClicked as? Player ?: return
+        val topInv = event.view.topInventory
+
+        if (topInv.type != InventoryType.CRAFTING && topInv.type != InventoryType.PLAYER) {
+            // ドラッグしようとしているアイテムが預け不可アイテムかチェック
+            if (isCantUseItem(event.oldCursor)) {
+                // チェスト側のインベントリスロットが含まれていないか確認
+                val rawSlots = event.rawSlots
+                val topSize = topInv.size
+
+                // ドラッグ先の中に「チェスト側（上部インベントリ）」のスロットが含まれているか
+                val hasTopInventorySlot = rawSlots.any { it < topSize }
+                if (hasTopInventorySlot) {
                     event.isCancelled = true
                     player.sendActionBar(Component.text("このアイテムはチェスト等に預けられません。", NamedTextColor.RED))
-                    return
                 }
             }
         }

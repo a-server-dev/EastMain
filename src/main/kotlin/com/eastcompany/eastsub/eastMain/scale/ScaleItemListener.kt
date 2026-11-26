@@ -4,94 +4,216 @@ import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.NamespacedKey
 import org.bukkit.attribute.Attribute
+import org.bukkit.entity.ItemDisplay
 import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
-import org.bukkit.event.player.PlayerItemHeldEvent
+import org.bukkit.event.block.Action
+import org.bukkit.event.player.PlayerInteractEvent
+import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.persistence.PersistentDataType
+import org.bukkit.util.Transformation
+import org.joml.Vector3f
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.round
 
 class ScaleItemListener : Listener {
 
     private val scaleKey = NamespacedKey("east_plugin", "scale")
 
-    private val MIN_SCALE = 0.01
+    private val MIN_SCALE = 0.1
     private val MAX_SCALE = 10.0
-    private val STEP = 0.2
+
+    // 長押し判定の設定
+    private val HOLD_THRESHOLD_1 = 1000L
+    private val HOLD_THRESHOLD_2 = 2000L
+    private val HOLD_THRESHOLD_3 = 4000L
+
+    // 4 tick = 約200ms。多少の遅延を考慮して250msに設定
+    private val HOLD_INTERVAL_MS = 250L
+
+    // プレイヤーごとのクリック時刻
+    private val lastClickTime = mutableMapOf<java.util.UUID, Long>()
+    private val holdStartTime = mutableMapOf<java.util.UUID, Long>()
 
     private fun isScaleItem(item: ItemStack?): Boolean {
         if (item == null || !item.hasItemMeta()) return false
-        return item.itemMeta.persistentDataContainer.has(scaleKey, PersistentDataType.BOOLEAN)
+
+        return item.itemMeta.persistentDataContainer
+            .has(scaleKey, PersistentDataType.BOOLEAN)
     }
 
     @EventHandler
-    fun onPlayerItemHeld(event: PlayerItemHeldEvent) {
+    fun onPlayerInteract(event: PlayerInteractEvent) {
         val player = event.player
-        val currentItem = player.inventory.getItem(event.previousSlot)
 
-        // そもそも「サイズ変更ツール」を持っていなければ何もしない
-        if (!isScaleItem(currentItem)) return
+        // 右クリック以外は無視
+        if (
+            event.action != Action.RIGHT_CLICK_AIR &&
+            event.action != Action.RIGHT_CLICK_BLOCK
+        ) return
 
-        // 【条件分岐】視線の先5マス以内にいる「プレイヤー以外のLivingEntity」をレイキャストで探索
-        val rayTraceResult = player.world.rayTraceEntities(
-            player.eyeLocation,      // 開始位置（プレイヤーの目の位置）
-            player.location.direction, // 視線方向
-            7.0                     // 最大距離（5マス以内）
-        ) { entity ->
-            // フィルター条件: LivingEntity であり、かつ プレイヤーではない場合のみ対象とする
-            entity is LivingEntity && entity !is Player
-        }
+        // サイズ変更ツールを持っているか確認
+        if (!isScaleItem(event.item)) return
 
-        // 対象のモブが見つからなかった場合は、キャンセルせず終了（通常通りスロットが切り替わる）
-        val targetMob = rayTraceResult?.hitEntity as? LivingEntity ?: return
+        // 通常右クリック：拡大
+        // シフト＋右クリック：縮小
+        val direction = if (player.isSneaking) -1 else 1
 
-        // --- ここから下は「対象のモブがいた場合」のみ実行される（条件合致） ---
-
-        // 1. アイテム欄の切り替え（カーソル移動）をキャンセルして固定
+        // 通常のアイテム使用をキャンセル
         event.isCancelled = true
 
-        // 2. ホイール（スロット）の移動方向を判定
-        val previous = event.previousSlot
-        val next = event.newSlot
-        val isGoingRight = if (previous == 0 && next == 8) {
-            false
-        } else if (previous == 8 && next == 0) {
-            true
-        } else {
-            next > previous
+        val id = player.uniqueId
+        val now = System.currentTimeMillis()
+
+        // クリック更新が途切れたら長押しをリセット
+        val last = lastClickTime[id]
+
+        if (last == null || now - last > HOLD_INTERVAL_MS) {
+            holdStartTime[id] = now
         }
 
-        // 3. 対象モブのサイズ変更処理
-        val scaleAttribute = targetMob.getAttribute(Attribute.SCALE) ?: return
-        val currentScale = scaleAttribute.baseValue
+        lastClickTime[id] = now
 
-        var newScale = if (!isGoingRight) {
-            currentScale + STEP
-        } else {
-            currentScale - STEP
+        val start = holdStartTime[id] ?: now
+        val heldMillis = now - start
+
+        // 長押し時間に応じて変更幅を増やす
+        val step = when {
+            heldMillis >= HOLD_THRESHOLD_3 -> 0.3
+            heldMillis >= HOLD_THRESHOLD_2 -> 0.2
+            heldMillis >= HOLD_THRESHOLD_1 -> 0.1
+            else -> 0.1
         }
 
-        newScale = max(MIN_SCALE, min(MAX_SCALE, newScale))
-        newScale = Math.round(newScale * 10.0) / 10.0
+        // 視線の先7マス以内を探索
+        val result = player.world.rayTraceEntities(
+            player.eyeLocation,
+            player.eyeLocation.direction,
+            7.0,
+            1.0
+        ) { entity ->
+            (entity is LivingEntity && entity !is Player) ||
+                    entity is ItemDisplay
+        }
 
-        if (scaleAttribute.baseValue != newScale) {
-            scaleAttribute.baseValue = newScale
+        val target = result?.hitEntity ?: return
 
-            // 対象モブの名前（カスタム名があればそれ、無ければデフォルトの種類名）を取得
-            val mobName = if (targetMob.customName() != null) targetMob.customName() else Component.text(targetMob.type.name)
+        when (target) {
+            is ItemDisplay -> changeItemDisplayScale(
+                player, target, direction, step
+            )
 
-            // 変更内容をアクションバーへ通知
-            player.sendActionBar(
-                Component.text()
-                    .append(mobName ?: Component.text("対象"))
-                    .append(Component.text(" のサイズ: ", NamedTextColor.GRAY))
-                    .append(Component.text(String.format("%.1f", newScale), NamedTextColor.GREEN))
-                    .build()
+            is LivingEntity -> changeMobScale(
+                player, target, direction, step
             )
         }
     }
 
+    private fun calculateNewScale(
+        current: Double,
+        direction: Int,
+        step: Double
+    ): Double {
+        val scale = current + step * direction
+        val clamped = max(MIN_SCALE, min(MAX_SCALE, scale))
+
+        return round(clamped * 10.0) / 10.0
+    }
+
+    private fun changeMobScale(
+        player: Player,
+        target: LivingEntity,
+        direction: Int,
+        step: Double
+    ) {
+        val attribute = target.getAttribute(Attribute.SCALE) ?: return
+
+        val currentScale = attribute.baseValue
+        val newScale = calculateNewScale(
+            currentScale, direction, step
+        )
+
+        if (currentScale == newScale) return
+
+        attribute.baseValue = newScale
+
+        val mobName = target.customName()
+            ?: Component.text(target.type.name)
+
+        player.sendActionBar(
+            Component.text()
+                .append(mobName)
+                .append(
+                    Component.text(
+                        " のサイズ: ",
+                        NamedTextColor.GRAY
+                    )
+                )
+                .append(
+                    Component.text(
+                        String.format("%.1f", newScale),
+                        NamedTextColor.GREEN
+                    )
+                )
+                .build()
+        )
+    }
+
+    private fun changeItemDisplayScale(
+        player: Player,
+        target: ItemDisplay,
+        direction: Int,
+        step: Double
+    ) {
+        val transformation = target.transformation
+
+        val currentScale = transformation.scale.x().toDouble()
+        val newScale = calculateNewScale(
+            currentScale, direction, step
+        )
+
+        if (currentScale == newScale) return
+
+        target.transformation = Transformation(
+            transformation.translation,
+            transformation.leftRotation,
+            Vector3f(
+                newScale.toFloat(),
+                newScale.toFloat(),
+                newScale.toFloat()
+            ),
+            transformation.rightRotation
+        )
+
+        player.sendActionBar(
+            Component.text()
+                .append(Component.text("ItemDisplay"))
+                .append(
+                    Component.text(
+                        " のサイズ: ",
+                        NamedTextColor.GRAY
+                    )
+                )
+                .append(
+                    Component.text(
+                        String.format("%.1f", newScale),
+                        NamedTextColor.GREEN
+                    )
+                )
+                .build()
+        )
+    }
+
+    // プレイヤー退出時に記録を削除
+    @EventHandler
+    fun onPlayerQuit(event: PlayerQuitEvent) {
+        val id = event.player.uniqueId
+
+        lastClickTime.remove(id)
+        holdStartTime.remove(id)
+    }
 }

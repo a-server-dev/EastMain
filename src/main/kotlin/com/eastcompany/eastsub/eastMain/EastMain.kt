@@ -1,5 +1,8 @@
 package com.eastcompany.eastsub.eastMain
 
+import com.eastcompany.eastsub.eastMain.chatlog.ChatListener
+import com.eastcompany.eastsub.eastMain.chatlog.LogArchiver
+import com.eastcompany.eastsub.eastMain.lag.LagCheckCommand
 import com.eastcompany.eastsub.eastMain.marker.DynmapManager
 import com.eastcompany.eastsub.eastMain.marker.PinCommand
 import com.eastcompany.eastsub.eastMain.marker.PinConfig
@@ -7,11 +10,14 @@ import com.eastcompany.eastsub.eastMain.marker.PinInteractListener
 import com.eastcompany.eastsub.eastMain.scale.ScaleCommand
 import com.eastcompany.eastsub.eastMain.item.CantUseItemListener
 import com.eastcompany.eastsub.eastMain.scale.ScaleItemListener
+import com.eastcompany.eastsub.eastMain.shulker.BoltHook
+import com.eastcompany.eastsub.eastMain.shulker.ShulkerPickupListener
 import com.eastcompany.eastsub.eastMain.yurufuwa.VoteManager
 import com.eastcompany.eastsub.eastMain.yurufuwa.YurufuwaChatListener
 import com.eastcompany.eastsub.eastMain.yurufuwa.YurufuwaCommand
-import io.papermc.paper.command.brigadier.Commands
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents
+import net.coreprotect.CoreProtect
+import net.coreprotect.CoreProtectAPI
 import org.bukkit.plugin.java.JavaPlugin
 
 class EastMain : JavaPlugin() {
@@ -19,55 +25,104 @@ class EastMain : JavaPlugin() {
     lateinit var pinConfig: PinConfig
         private set
 
+    // 取得したAPIを保持（未導入時は null）
+    private var coreProtectAPI: CoreProtectAPI? = null
+    private var boltHook: BoltHook? = null
+
     override fun onEnable() {
-        val manager = this.lifecycleManager
+        setupManagers()
+        registerListeners()
+        registerCommands()
+    }
 
-        // コマンド登録のタイミング（LifecycleEvents.COMMANDS）で処理を実行
-        manager.registerEventHandler(LifecycleEvents.COMMANDS) { event ->
-            val commands: Commands = event.registrar()
+    override fun onDisable() {
+        VoteManager.currentSession = null
+        VoteManager.mutedPlayers.clear()
 
-            // コマンドの登録。別名（エイリアス）などもここで同時に設定可能
-            commands.register(
-                "scale",                             // メインコマンド名
-                "プレイヤーのサイズを変更します",      // エイリアス（省略可能）
-                ScaleCommand()                       // 先ほど作ったクラスのインスタンス
-            )
-        }
+        LogArchiver(dataFolder, logger).archive()
+    }
 
-        server.pluginManager.registerEvents(ScaleItemListener(), this)
-
-        server.pluginManager.registerEvents(CantUseItemListener(), this)
-
+    private fun setupManagers() {
         pinConfig = PinConfig(this)
         DynmapManager.init(this, pinConfig)
 
-        // 🔥 【追加】右クリック検知リスナーをサーバーに登録
-        server.pluginManager.registerEvents(PinInteractListener(this), this)
+        // CoreProtect
+        coreProtectAPI = checkCoreProtect()
+        if (coreProtectAPI != null) {
+            logger.info("CoreProtect API を検出しました。破壊ログ付きでシュルカー回収を有効化します。")
+        } else {
+            logger.warning("CoreProtect が未導入、またはAPIが無効です。ログ記録なし（回収機能のみ）で動作します。")
+        }
 
-        manager.registerEventHandler(LifecycleEvents.COMMANDS) { event ->
-            val commands: Commands = event.registrar()
+        // Bolt
+        boltHook = checkBolt()
+        if (boltHook != null) {
+            logger.info("Bolt を検出しました。シュルカー回収時に保護を解除します。")
+        } else {
+            logger.warning("Bolt が未導入、またはAPIが無効です。保護の確認・解除は行いません。")
+        }
+    }
+
+    private fun registerListeners() {
+        val pm = server.pluginManager
+
+        pm.registerEvents(ChatListener(this), this)
+        pm.registerEvents(ScaleItemListener(), this)
+        pm.registerEvents(CantUseItemListener(), this)
+        pm.registerEvents(PinInteractListener(this), this)
+        pm.registerEvents(YurufuwaChatListener(this), this)
+        pm.registerEvents(ShulkerPickupListener(coreProtectAPI, boltHook), this)
+    }
+
+    private fun registerCommands() {
+        val yurufuwaCommand = YurufuwaCommand(this)
+
+        this.lifecycleManager.registerEventHandler(LifecycleEvents.COMMANDS) { event ->
+            val commands = event.registrar()
+
+            commands.register(
+                "scale",
+                "プレイヤーのサイズを変更します",
+                ScaleCommand()
+            )
+
             commands.register(
                 "pin",
                 "Dynmapのカスタムアイコンやピンを管理します",
                 listOf("mappin"),
                 PinCommand(this)
             )
-        }
 
-        val yurufuwaCommand = YurufuwaCommand(this)
+            commands.register(
+                "lagcheck",
+                "ラグ調査用：周辺やワールド全体のモブ数を表示します",
+                listOf("lc"),
+                LagCheckCommand()
+            )
 
-        manager.registerEventHandler(LifecycleEvents.COMMANDS) { event ->
-            val commands = event.registrar()
-
-            // Brigadierツリーを登録
             yurufuwaCommand.register(commands)
         }
-
-        server.pluginManager.registerEvents(YurufuwaChatListener(this), this)
     }
 
-    override fun onDisable() {
-        VoteManager.currentSession = null
-        VoteManager.mutedPlayers.clear()
+    private fun checkCoreProtect(): CoreProtectAPI? {
+        val plugin = server.pluginManager.getPlugin("CoreProtect") ?: return null
+        if (plugin !is CoreProtect) return null
+        val api = plugin.api ?: return null
+        if (!api.isEnabled || api.APIVersion() < 11) return null
+        return api
+    }
+
+    /**
+     * Bolt が有効なときだけ BoltHook を生成する。
+     * 未導入時は BoltHook 自体がロードされないので安全。
+     */
+    private fun checkBolt(): BoltHook? {
+        if (!server.pluginManager.isPluginEnabled("Bolt")) return null
+        return try {
+            BoltHook.create()
+        } catch (e: Throwable) {
+            logger.warning("Bolt API の初期化に失敗しました: ${e.message}")
+            null
+        }
     }
 }

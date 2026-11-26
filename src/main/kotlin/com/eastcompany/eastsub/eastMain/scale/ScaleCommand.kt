@@ -36,8 +36,8 @@ class ScaleCommand : BasicCommand {
         }
 
         val scaleValue = args[0].toDoubleOrNull()
-        if (scaleValue == null || scaleValue !in 0.0..10.0) {
-            player.sendActionBar(Component.text("サイズは 0 から 10 の間の数値を入力してください。", NamedTextColor.RED))
+        if (scaleValue == null || scaleValue !in 0.25..10.0) {
+            player.sendActionBar(Component.text("サイズは 0.25 から 10 の間の数値を入力してください。", NamedTextColor.RED))
             return
         }
 
@@ -92,12 +92,44 @@ class ScaleCommand : BasicCommand {
     }
 
     private fun sendUsageMessage(player: Player) {
-        player.sendMessage(Component.text("=========================================", NamedTextColor.DARK_AQUA))
+        player.sendMessage(Component.text("━━━━━━━━━━━━━━━━━━━━━━━━━━━━", NamedTextColor.DARK_AQUA))
+        player.sendMessage(Component.text("        ✦ サイズ変更ツール ✦", NamedTextColor.GOLD))
+        player.sendMessage(Component.text("━━━━━━━━━━━━━━━━━━━━━━━━━━━━", NamedTextColor.DARK_AQUA))
+
         player.sendMessage(Component.text("【使い方】", NamedTextColor.YELLOW))
-        player.sendMessage(Component.text("1. アイテムを手に持ちます。", NamedTextColor.WHITE))
-        player.sendMessage(Component.text("2. 5マス以内にいるモブ（動物やモンスター）に視線を合わせます。", NamedTextColor.WHITE))
-        player.sendMessage(Component.text("3. その状態でマウスホイール（スロット切り替え）を回します。", NamedTextColor.WHITE))
-        player.sendMessage(Component.text("   ▶ 右に回すと拡大 ⬆ / 左に回すと縮小 ⬇", NamedTextColor.GREEN))
-        player.sendMessage(Component.text("=========================================", NamedTextColor.DARK_AQUA))
+        player.sendMessage(Component.text("① サイズ変更ツールを手に持つ", NamedTextColor.WHITE))
+        player.sendMessage(Component.text("② 対象に視線を合わせる", NamedTextColor.WHITE))
+        player.sendMessage(
+            Component.text("   対象：", NamedTextColor.GRAY)
+                .append(Component.text("動物・モンスター・ItemDisplay", NamedTextColor.AQUA))
+        )
+        player.sendMessage(
+            Component.text("   距離：", NamedTextColor.GRAY)
+                .append(Component.text("7マス以内", NamedTextColor.GREEN))
+        )
+
+        player.sendMessage(Component.text("【操作方法】", NamedTextColor.YELLOW))
+        player.sendMessage(
+            Component.text("  右クリック       ▶ ", NamedTextColor.GRAY)
+                .append(Component.text("拡大 ⬆", NamedTextColor.GREEN))
+        )
+        player.sendMessage(
+            Component.text("  シフト＋右クリック ▶ ", NamedTextColor.GRAY)
+                .append(Component.text("縮小 ⬇", NamedTextColor.RED))
+        )
+
+        player.sendMessage(Component.text("【サイズ制限】", NamedTextColor.YELLOW))
+        player.sendMessage(
+            Component.text("  最小：", NamedTextColor.GRAY)
+                .append(Component.text("0.1", NamedTextColor.AQUA))
+                .append(Component.text("  /  最大：", NamedTextColor.GRAY))
+                .append(Component.text("10.0", NamedTextColor.AQUA))
+        )
+        player.sendMessage(
+            Component.text("  変更幅：", NamedTextColor.GRAY)
+                .append(Component.text("1回につき 0.1（長押しで最大 0.3）", NamedTextColor.GOLD))
+        )
+
+        player.sendMessage(Component.text("━━━━━━━━━━━━━━━━━━━━━━━━━━━━", NamedTextColor.DARK_AQUA))
     }
 }

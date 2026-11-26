@@ -4,8 +4,15 @@ main: com.eastcompany.eastsub.eastMain.EastMain
 api-version: '1.21'
 authors:
   - east company
+
 dependencies:
   server:
     dynmap:
+      load: BEFORE
+      required: false
+    CoreProtect:
+      load: BEFORE
+      required: false
+    Bolt:
       load: BEFORE
       required: false
