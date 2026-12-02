@@ -70,6 +70,8 @@ tasks {
     // Kotlin Runtime を含む JAR を生成
     shadowJar {
         archiveClassifier.set("")
+        // 他プラグインの Kotlin とぶつからないように移す
+        relocate("kotlin", "com.eastcompany.eastsub.eastMain.lib.kotlin")
     }
 
     // 通常の JAR は生成しない
