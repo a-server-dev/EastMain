@@ -37,8 +37,8 @@ dependencies {
     // Bolt API
     compileOnly("maven.modrinth:YqbUofZE:7oQaDaEF")
 
-    // Kotlin 本体は jar に入れない。サーバーの KotlinLib プラグイン（共通の Kotlin）を使う
-    compileOnly("org.jetbrains.kotlin:kotlin-stdlib")
+    // Kotlin Runtime
+    implementation("org.jetbrains.kotlin:kotlin-stdlib")
 
     // Dynmap API
     compileOnly("us.dynmap:DynmapCoreAPI:3.7-beta-6")
@@ -67,9 +67,11 @@ tasks {
         minecraftVersion("1.21.11")
     }
 
-    // Kotlin は KotlinLib から読むので、プラグイン本体だけの JAR になる
+    // Kotlin Runtime を含む JAR を生成
     shadowJar {
         archiveClassifier.set("")
+        // 他プラグインの Kotlin とぶつからないように移す
+        relocate("kotlin", "com.eastcompany.eastsub.eastMain.lib.kotlin")
     }
 
     // 通常の JAR は生成しない

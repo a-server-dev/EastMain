@@ -7,11 +7,6 @@ authors:
 
 dependencies:
   server:
-    # Kotlin の標準ライブラリ（jar に入れず、共通の KotlinLib プラグインを使う）
-    KotlinLib:
-      load: BEFORE
-      required: true
-      join-classpath: true
     dynmap:
       load: BEFORE
       required: false
