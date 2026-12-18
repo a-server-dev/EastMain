@@ -16,3 +16,6 @@ dependencies:
     Bolt:
       load: BEFORE
       required: false
+    PlugWiki:
+      load: BEFORE
+      required: false

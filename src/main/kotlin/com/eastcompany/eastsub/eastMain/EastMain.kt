@@ -12,6 +12,7 @@ import com.eastcompany.eastsub.eastMain.item.CantUseItemListener
 import com.eastcompany.eastsub.eastMain.scale.ScaleItemListener
 import com.eastcompany.eastsub.eastMain.shulker.BoltHook
 import com.eastcompany.eastsub.eastMain.shulker.ShulkerPickupListener
+import com.eastcompany.eastsub.eastMain.wiki.PlugWikiClient
 import com.eastcompany.eastsub.eastMain.yurufuwa.VoteManager
 import com.eastcompany.eastsub.eastMain.yurufuwa.YurufuwaChatListener
 import com.eastcompany.eastsub.eastMain.yurufuwa.YurufuwaCommand
@@ -29,10 +30,20 @@ class EastMain : JavaPlugin() {
     private var coreProtectAPI: CoreProtectAPI? = null
     private var boltHook: BoltHook? = null
 
+    // Wiki（PlugWiki）への送信。PlugWiki が無いサーバーでは何もしない
+    private var wiki: PlugWikiClient? = null
+
     override fun onEnable() {
+        saveDefaultConfig()
+
         setupManagers()
         registerListeners()
         registerCommands()
+
+        // jar の wiki/ にある説明ページを Wiki に送る
+        wiki = PlugWikiClient(this, config.getString("wiki-root", "EastMain")).also {
+            it.publishResources()
+        }
     }
 
     override fun onDisable() {
@@ -40,6 +51,8 @@ class EastMain : JavaPlugin() {
         VoteManager.mutedPlayers.clear()
 
         LogArchiver(dataFolder, logger).archive()
+
+        wiki?.close()
     }
 
     private fun setupManagers() {

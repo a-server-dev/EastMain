@@ -1,0 +1,3 @@
+# Wiki（PlugWiki）に EastMain のページを置く階層の名前
+# 変えると、Wiki 上のページの置き場所が変わります
+wiki-root: EastMain
