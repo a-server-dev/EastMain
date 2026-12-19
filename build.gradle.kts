@@ -99,11 +99,14 @@ tasks {
     }
 
     // ビルド後にサーバーの plugins フォルダへコピー
+    // コピー先は ~/.gradle/gradle.properties の serverPluginsDir で指定する（未設定ならコピーしない）
     register<Copy>("copyJar") {
         dependsOn(shadowJar)
 
+        val pluginsDir = providers.gradleProperty("serverPluginsDir")
+        onlyIf { pluginsDir.isPresent }
         from(shadowJar.get().archiveFile)
-        into("server/plugins")
+        into(pluginsDir.orElse(layout.buildDirectory.dir("copyJar-unused").map { it.asFile.path }))
     }
 
     // build 完了後にコピーを実行
