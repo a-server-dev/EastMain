@@ -7,6 +7,7 @@ import com.eastcompany.eastsub.eastMain.marker.PinInteractListener
 import com.eastcompany.eastsub.eastMain.scale.ScaleCommand
 import com.eastcompany.eastsub.eastMain.item.CantUseItemListener
 import com.eastcompany.eastsub.eastMain.scale.ScaleItemListener
+import com.eastcompany.eastsub.eastMain.scale.WorldGuardScaleGuard
 import com.eastcompany.eastsub.eastMain.yurufuwa.VoteManager
 import com.eastcompany.eastsub.eastMain.yurufuwa.YurufuwaChatListener
 import com.eastcompany.eastsub.eastMain.yurufuwa.YurufuwaCommand
@@ -18,6 +19,10 @@ class EastMain : JavaPlugin() {
 
     lateinit var pinConfig: PinConfig
         private set
+
+    override fun onLoad() {
+        WorldGuardScaleGuard.registerFlag(logger)
+    }
 
     override fun onEnable() {
         val manager = this.lifecycleManager

@@ -27,7 +27,7 @@ class ScaleItemListener : Listener {
         return item.itemMeta.persistentDataContainer.has(scaleKey, PersistentDataType.BOOLEAN)
     }
 
-    @EventHandler
+    @EventHandler(ignoreCancelled = true)
     fun onPlayerItemHeld(event: PlayerItemHeldEvent) {
         val player = event.player
         val currentItem = player.inventory.getItem(event.previousSlot)
@@ -47,6 +47,11 @@ class ScaleItemListener : Listener {
 
         // 対象のモブが見つからなかった場合は、キャンセルせず終了（通常通りスロットが切り替わる）
         val targetMob = rayTraceResult?.hitEntity as? LivingEntity ?: return
+
+        if (!WorldGuardScaleGuard.canScaleMob(player, targetMob)) {
+            player.sendActionBar(Component.text("このエリアではモブのサイズを変更できません。", NamedTextColor.RED))
+            return
+        }
 
         // --- ここから下は「対象のモブがいた場合」のみ実行される（条件合致） ---
 
