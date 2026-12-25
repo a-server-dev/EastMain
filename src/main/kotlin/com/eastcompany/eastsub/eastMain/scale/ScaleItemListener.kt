@@ -102,6 +102,17 @@ class ScaleItemListener : Listener {
 
         val target = result?.hitEntity ?: return
 
+        // WorldGuard の保護エリアでは、許可された人だけが変えられる
+        if (!WorldGuardScaleGuard.canScale(player, target)) {
+            player.sendActionBar(
+                Component.text(
+                    "このエリアではサイズを変更できません。",
+                    NamedTextColor.RED
+                )
+            )
+            return
+        }
+
         when (target) {
             is ItemDisplay -> changeItemDisplayScale(
                 player, target, direction, step

@@ -10,6 +10,7 @@ import com.eastcompany.eastsub.eastMain.marker.PinInteractListener
 import com.eastcompany.eastsub.eastMain.scale.ScaleCommand
 import com.eastcompany.eastsub.eastMain.item.CantUseItemListener
 import com.eastcompany.eastsub.eastMain.scale.ScaleItemListener
+import com.eastcompany.eastsub.eastMain.scale.WorldGuardScaleGuard
 import com.eastcompany.eastsub.eastMain.shulker.BoltHook
 import com.eastcompany.eastsub.eastMain.shulker.ShulkerPickupListener
 import com.eastcompany.eastsub.eastMain.wiki.PlugWikiClient
@@ -32,6 +33,10 @@ class EastMain : JavaPlugin() {
 
     // Wiki（PlugWiki）への送信。PlugWiki が無いサーバーでは何もしない
     private var wiki: PlugWikiClient? = null
+
+    override fun onLoad() {
+        WorldGuardScaleGuard.registerFlag(logger)
+    }
 
     override fun onEnable() {
         saveDefaultConfig()

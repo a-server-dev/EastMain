@@ -19,3 +19,11 @@ dependencies:
     PlugWiki:
       load: BEFORE
       required: false
+    WorldGuard:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    WorldEdit:
+      load: BEFORE
+      required: false
+      join-classpath: true
